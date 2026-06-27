@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ورشتي برو 🔧</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet"/>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Cairo',sans-serif;background:#0F1F3D;color:#F1F5F9;direction:rtl;}
+input,select,textarea,button{font-family:'Cairo',sans-serif;}
+::-webkit-scrollbar{width:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:#2D3E55;border-radius:4px;}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+
+const { useState, useMemo } = React;
+
+// ════════════════════════════
+// TOKENS
+// ════════════════════════════
+const T = {
+  navy:"#0F1F3D", blueMid:"#2563EB", blueLt:"#60A5FA",
+  amber:"#F59E0B", amberLt:"#FCD34D",
+  green:"#10B981", red:"#EF4444",
+  slate:"#1E293B", slateCard:"#243044", slateBd:"#2D3E55",
+  ink:"#F1F5F9", sub:"#94A3B8",
+};
+
+// ════════════════════════════
+// ACTIVATION CODES — غيريهم حسب رغبتك
+// ════════════════════════════
+const VALID_CODES = {
+  "WARSHA-TRIAL-99":   { plan:"تجريبي",  expires:"2099-01-01" },
+  "WARSHA-2025-GOLD":  { plan:"سنوي",    expires:"2026-12-31" },
+  "WARSHA-MONTHLY-01": { plan:"شهري",    expires:"2026-08-01" },
+  "WARSHA-MONTHLY-02": { plan:"شهري",    expires:"2026-09-01" },
+  "WARSHA-MONTHLY-03": { plan:"شهري",    expires:"2026-10-01" },
+};
+
+// ════════════════════════════
+// HELPERS
+// ════════════════════════════
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+const fmt = n => Number(n||0).toLocaleString("ar-DZ");
+const fmtDate = d => d ? new Date(d).toLocaleDateString("ar-DZ") : "—";
+const today = () => new Date().toISOString().split("T")[0];
+const thisMonth = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; };
+const load = (k,def) => { try{ const r=localStorage.getItem("warsha_"+k); return r?JSON.parse(r):def; }catch{ return def; }};
+const save = (k,v) => { try{ localStorage.setItem("warsha_"+k,JSON.stringify(v)); }catch{} };
+
+// ════════════════════════════
+// COMPONENTS
+// ════════════════════════════
+const s = (base, extra={}) => ({...base, ...extra});
+
+function Modal({title, onClose, children}) {
+  return (
+    <div onClick={e=>e.target===e.currentTarget&&onClose()} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.75)",zIndex:1000,display:"flex",alignItems:"flex-end",justifyContent:"center",backdropFilter:"blur(4px)"}}>
+      <div style={{background:T.slateCard,borderRadius:"24px 24px 0 0",width:"100%",maxWidth:"520px",maxHeight:"88vh",overflowY:"auto"}}>
+        <div style={{padding:"18px 20px 14px",display:"flex",justifyContent:"space-between",alignItems:"center",position:"sticky",top:0,background:T.slateCard,borderBottom:`1px solid ${T.slateBd}`}}>
+          <div style={{color:T.ink,fontSize:"17px",fontWeight:"800"}}>{title}</div>
+          <button onClick={onClose} style={{background:"rgba(255,255,255,0.08)",border:"none",borderRadius:"50%",width:"30px",height:"30px",cursor:"pointer",color:T.ink,fontSize:"18px"}}>×</button>
+        </div>
+        <div style={{padding:"18px 20px 36px"}}>{children}</div>
+      </div>
+    </div>
+  );
+}
+
+const Inp = ({value,onChange,placeholder,type="text"}) => (
+  <input value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} type={type}
+    style={{width:"100%",padding:"12px 14px",borderRadius:"11px",border:`1px solid ${T.slateBd}`,background:"rgba(255,255,255,0.05)",color:T.ink,fontSize:"14px",fontFamily:"Cairo,sans-serif",outline:"none",boxSizing:"border-box"}}/>
+);
+
+const Sel = ({value,onChange,children}) => (
+  <select value={value} onChange={e=>onChange(e.target.value)}
+    style={{width:"100%",padding:"12px 14px",borderRadius:"11px",border:`1px solid ${T.slateBd}`,background:T.slate,color:T.ink,fontSize:"14px",fontFamily:"Cairo,sans-serif",outline:"none",boxSizing:"border-box"}}>
+    {children}
+  </select>
+);
+
+const Btn = ({onClick,children,variant="primary",small,full}) => {
+  const bg = variant==="success"?`linear-gradient(135deg,${T.green},#059669)`:variant==="danger"?`linear-gradient(135deg,${T.red},#dc2626)`:variant==="ghost"?"rgba(255,255,255,0.08)":`linear-gradient(135deg,${T.blueMid},#1d4ed8)`;
+  return <button onClick={onClick} style={{padding:small?"8px 14px":"12px 20px",borderRadius:"11px",border:"none",background:bg,color:"#fff",fontSize:small?"12px":"14px",fontWeight:"700",cursor:"pointer",fontFamily:"inherit",width:full?"100%":"auto"}}>{children}</button>;
+};
+
+const Field = ({label,children}) => (
+  <div style={{marginBottom:"14px"}}>
+    <label style={{color:T.sub,fontSize:"12px",fontWeight:"700",display:"block",marginBottom:"7px"}}>{label}</label>
+    {children}
+  </div>
+);
+
+// ════════════════════════════
+// ACTIVATION
+// ════════════════════════════
+function ActivationScreen({onActivate}) {
+  const [code,setCode]=useState("");
+  const [shop,setShop]=useState("");
+  const [err,setErr]=useState("");
+  const [loading,setLoading]=useState(false);
+
+  const handle = () => {
+    setErr("");
+    const t=code.trim().toUpperCase();
+    const entry=VALID_CODES[t];
+    if(!entry){setErr("❌ الكود غير صحيح");return;}
+    if(new Date(entry.expires)<new Date()){setErr("❌ انتهت صلاحية الكود");return;}
+    if(!shop.trim()){setErr("❌ أدخل اسم الورشة");return;}
+    setLoading(true);
+    setTimeout(()=>onActivate({code:t,plan:entry.plan,expires:entry.expires,shop:shop.trim()}),1000);
+  };
+
+  return (
+    <div style={{minHeight:"100vh",background:`linear-gradient(145deg,${T.navy},#0a1628)`,display:"flex",alignItems:"center",justifyContent:"center",padding:"24px"}}>
+      <div style={{maxWidth:"420px",width:"100%"}}>
+        <div style={{textAlign:"center",marginBottom:"32px"}}>
+          <div style={{fontSize:"56px",marginBottom:"12px"}}>🔧</div>
+          <div style={{color:"#fff",fontSize:"24px",fontWeight:"900"}}>ورشتي برو</div>
+          <div style={{color:T.amber,fontSize:"11px",fontWeight:"700",letterSpacing:"2px",marginTop:"4px"}}>WARSHA PRO</div>
+          <p style={{color:T.sub,fontSize:"13px",marginTop:"10px",lineHeight:1.7}}>نظام إدارة الورشات والمحلات الصغيرة</p>
+        </div>
+
+        <div style={{background:T.slateCard,border:`1px solid ${T.slateBd}`,borderRadius:"24px",padding:"28px"}}>
+          <Field label="اسم الورشة *"><Inp value={shop} onChange={setShop} placeholder="مثال: ورشة الأمانة للخياطة"/></Field>
+          <Field label="كود التفعيل *">
+            <input value={code} onChange={e=>setCode(e.target.value)} placeholder="WARSHA-XXXX-XXXX"
+              onKeyDown={e=>e.key==="Enter"&&handle()}
+              style={{width:"100%",padding:"13px 16px",borderRadius:"12px",border:`1px solid ${err?T.red:T.slateBd}`,background:"rgba(255,255,255,0.05)",color:T.amber,fontSize:"15px",fontFamily:"monospace",outline:"none",boxSizing:"border-box",textAlign:"center",letterSpacing:"2px"}}/>
+          </Field>
+
+          {err&&<div style={{color:T.red,fontSize:"13px",background:"rgba(239,68,68,0.1)",padding:"10px 14px",borderRadius:"10px",marginBottom:"14px"}}>{err}</div>}
+
+          <button onClick={handle} disabled={loading}
+            style={{width:"100%",padding:"14px",borderRadius:"14px",border:"none",background:loading?T.slateBd:`linear-gradient(135deg,${T.blueMid},#1d4ed8)`,color:"#fff",fontSize:"16px",fontWeight:"800",cursor:loading?"default":"pointer",fontFamily:"inherit",marginBottom:"16px"}}>
+            {loading?"⏳ جاري التفعيل...":"🚀 تفعيل"}
+          </button>
+
+          <div style={{padding:"12px",background:"rgba(245,158,11,0.08)",borderRadius:"12px",border:"1px solid rgba(245,158,11,0.2)",textAlign:"center"}}>
+            <div style={{color:T.amber,fontSize:"11px",fontWeight:"700",marginBottom:"4px"}}>📋 للتجربة</div>
+            <div style={{color:T.sub,fontSize:"11px"}}>الكود: <span style={{color:T.amberLt,fontFamily:"monospace"}}>WARSHA-TRIAL-99</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ════════════════════════════
+// ORDER STATUS
+// ════════════════════════════
+const ORDER_STATUS=["جديد","قيد التنفيذ","جاهز","مسلّم","ملغي"];
+const STATUS_COLOR={"جديد":T.blueLt,"قيد التنفيذ":T.amber,"جاهز":T.green,"مسلّم":T.sub,"ملغي":T.red};
+
+// ════════════════════════════
+// DASHBOARD
+// ════════════════════════════
+function Dashboard({clients,orders,transactions,setTab}) {
+  const income=transactions.filter(t=>t.type==="in"&&t.date?.startsWith(thisMonth())).reduce((s,t)=>s+Number(t.amount),0);
+  const expense=transactions.filter(t=>t.type==="out"&&t.date?.startsWith(thisMonth())).reduce((s,t)=>s+Number(t.amount),0);
+  const active=orders.filter(o=>o.status==="قيد التنفيذ"||o.status==="جديد");
+  const ready=orders.filter(o=>o.status==="جاهز");
+
+  const KPI = ({icon,label,value,color,tab}) => (
+    <div onClick={()=>tab&&setTab(tab)} style={{background:T.slateCard,border:`1px solid ${T.slateBd}`,borderRadius:"18px",padding:"16px",cursor:tab?"pointer":"default",flex:1}}>
+      <div style={{fontSize:"24px"}}>{icon}</div>
+      <div style={{color,fontSize:"20px",fontWeight:"900",marginTop:"8px"}}>{value}</div>
+      <div style={{color:T.sub,fontSize:"11px",marginTop:"3px",fontWeight:"600"}}>{label}</div>
+    </div>
+  );
+
+  return (
+    <div style={{display:"flex",flexDirection:"column",gap:"12px"}}>
+      <div style={{display:"flex",gap:"8px"}}>
+        <KPI icon="💰" label="مداخيل الشهر" value={fmt(income)+" دج"} color={T.green} tab="finance"/>
+        <KPI icon="📊" label="صافي الربح" value={fmt(income-expense)+" دج"} color={income-expense>=0?T.amber:T.red} tab="finance"/>
+      </div>
+      <div style={{display:"flex",gap:"8px"}}>
+        <KPI icon="🛒" label="طلبات نشطة" value={active.length} color={T.blueLt} tab="orders"/>
+        <KPI icon="✅" label="جاهزة للتسليم" value={ready.length} color={T.green} tab="orders"/>
+      </div>
+      <div style={{display:"flex",gap:"8px"}}>
+        <KPI icon="👥" label="الزبائن" value={clients.length} color={T.blueMid} tab="clients"/>
+        <KPI icon="📤" label="مصاريف الشهر" value={fmt(expense)+" دج"} color={T.red} tab="finance"/>
+      </div>
+
+      {ready.length>0&&(
+        <div style={{background:`${T.green}18`,border:`1px solid ${T.green}40`,borderRadius:"16px",padding:"14px 16px"}}>
+          <div style={{color:T.green,fontWeight:"800",fontSize:"14px",marginBottom:"8px"}}>✅ جاهزة للتسليم</div>
+          {ready.slice(0,3).map(o=>(
+            <div key={o.id} style={{color:T.ink,fontSize:"13px",marginBottom:"4px"}}>• {o.title} — {clients.find(c=>c.id===o.clientId)?.name||"؟"}</div>
+          ))}
+        </div>
+      )}
+
+      <div style={{background:T.slateCard,border:`1px solid ${T.slateBd}`,borderRadius:"18px",padding:"16px"}}>
+        <div style={{color:T.ink,fontWeight:"800",fontSize:"14px",marginBottom:"12px"}}>🕐 آخر الطلبات</div>
+        {orders.slice(0,5).length===0
+          ? <div style={{color:T.sub,fontSize:"13px",textAlign:"center",padding:"16px"}}>لا توجد طلبات بعد</div>
+          : orders.slice(0,5).map(o=>(
+            <div key={o.id} style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"9px 0",borderBottom:`1px solid ${T.slateBd}`}}>
+              <div>
+                <div style={{color:T.ink,fontWeight:"700",fontSize:"13px"}}>{o.title}</div>
+                <div style={{color:T.sub,fontSize:"11px"}}>{clients.find(c=>c.id===o.clientId)?.name||"؟"}</div>
+              </div>
+              <span style={{background:STATUS_COLOR[o.status]+"22",color:STATUS_COLOR[o.status],padding:"3px 8px",borderRadius:"10px",fontSize:"10px",fontWeight:"700"}}>{o.status}</span>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  );
+}
+
+// ════════════════════════════
+// CLIENTS
+// ════════════════════════════
+function ClientsTab({clients,setClients,orders}) {
+  const [showAdd,setShowAdd]=useState(false);
+  const [search,setSearch]=useState("");
+  const [form,setForm]=useState({name:"",phone:"",note:""});
+  const [selected,setSelected]=useState(null);
+
+  const filtered=clients.filter(c=>c.name.includes(search)||c.phone.includes(search));
+
+  const addClient=()=>{
+    if(!form.name.trim())return;
+    const updated=[...clients,{id:uid(),...form,createdAt:today()}];
+    setClients(updated);save("clients",updated);
+    setForm({name:"",phone:"",note:""});setShowAdd(false);
+  };
+
+  const deleteClient=id=>{const u=clients.filter(c=>c.id!==id);setClients(u);save("clients",u);setSelected(null);};
+
+  return (
+    <div>
+      <div style={{display:"flex",gap:"10px",marginBottom:"14px"}}>
+        <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="🔍 ابحث..."
+          style={{flex:1,padding:"11px 14px",borderRadius:"11px",border:`1px solid ${T.slateBd}`,background:"rgba(255,255,255,0.05)",color:T.ink,fontSize:"14px",fontFamily:"inherit",outline:"none"}}/>
+        <Btn onClick={()=>setShowAdd(true)}>+ زبون</Btn>
+      </div>
+
+      {filtered.length===0
+        ? <div style={{textAlign:"center",padding:"48px 20px",color:T.sub}}><div style={{fontSize:"48px",marginBottom:"12px"}}>👥</div><div style={{fontWeight:"700"}}>لا يوجد زبائن</div></div>
+        : filtered.map(c=>{
+            const co=orders.filter(o=>o.clientId===c.id);
+            const ct=co.reduce((s,o)=>s+Number(o.price||0),0);
+            return(
+              <div key={c.id} onClick={()=>setSelected(c)}
+                style={{background:T.slateCard,border:`1px solid ${T.slateBd}`,borderRadius:"16px",padding:"14px 16px",cursor:"pointer",display:"flex",alignItems:"center",gap:"12px",marginBottom:"8px"}}>
+                <div style={{width:"42px",height:"42px",borderRadius:"50%",background:`${T.blueMid}30`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"18px",fontWeight:"800",color:T.ink,flexShrink:0}}>{c.name.charAt(0)}</div>
+                <div style={{flex:1}}>
+                  <div style={{color:T.ink,fontWeight:"700",fontSize:"15px"}}>{c.name}</div>
+                  <div style={{color:T.sub,fontSize:"12px"}}>{c.phone||"بدون رقم"} • {co.length} طلب</div>
+                </div>
+                <div style={{color:T.green,fontWeight:"800",fontSize:"14px"}}>{fmt(ct)} دج</div>
+              </div>
+            );
+          })
+      }
+
+      {showAdd&&(
+        <Modal title="إضافة زبون" onClose={()=>setShowAdd(false)}>
+          <Field label="الاسم *"><Inp value={form.name} onChange={v=>setForm({...form,name:v})} placeholder="فاطمة بن علي"/></Field>
+          <Field label="الهاتف"><Inp value={form.phone} onChange={v=>setForm({...form,phone:v})} placeholder="06XXXXXXXX" type="tel"/></Field>
+          <Field label="ملاحظة"><Inp value={form.note} onChange={v=>setForm({...form,note:v})} placeholder="أي معلومة..."/></Field>
+          <Btn onClick={addClient} variant="success" full>✅ حفظ الزبون</Btn>
+        </Modal>
+      )}
+
+      {selected&&(
+        <Modal title={`📋 ${selected.name}`} onClose={()=>setSelected(null)}>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px",marginBottom:"18px"}}>
+            {[["📞","الهاتف",selected.phone||"—"],["📅","الإضافة",fmtDate(selected.createdAt)],["🛒","الطلبات",orders.filter(o=>o.clientId===selected.id).length],["💰","الإجمالي",fmt(orders.filter(o=>o.clientId===selected.id).reduce((s,o)=>s+Number(o.price||0),0))+" دج"]].map(([ic,lb,val])=>(
+              <div key={lb} style={{background:"rgba(255,255,255,0.04)",borderRadius:"12px",padding:"12px",textAlign:"center"}}>
+                <div style={{fontSize:"20px"}}>{ic}</div>
+                <div style={{color:T.amber,fontWeight:"800",fontSize:"14px"}}>{val}</div>
+                <div style={{color:T.sub,fontSize:"11px"}}>{lb}</div>
+              </div>
+            ))}
+          </div>
+          <Btn onClick={()=>deleteClient(selected.id)} variant="danger" small>🗑️ حذف الزبون</Btn>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+// ════════════════════════════
+// ORDERS
+// ════════════════════════════
+function OrdersTab({orders,setOrders,clients}) {
+  const [showAdd,setShowAdd]=useState(false);
+  const [filter,setFilter]=useState("الكل");
+  const [form,setForm]=useState({clientId:"",title:"",desc:"",price:"",deposit:"",date:today(),deadline:"",status:"جديد"});
+
+  const filtered=filter==="الكل"?orders:orders.filter(o=>o.status===filter);
+
+  const addOrder=()=>{
+    if(!form.title.trim())return;
+    const updated=[{id:uid(),...form,createdAt:today()},...orders];
+    setOrders(updated);save("orders",updated);
+    setForm({clientId:"",title:"",desc:"",price:"",deposit:"",date:today(),deadline:"",status:"جديد"});
+    setShowAdd(false);
+  };
+
+  const updateStatus=(id,status)=>{
+    const updated=orders.map(o=>o.id===id?{...o,status}:o);
+    setOrders(updated);save("orders",updated);
+  };
+
+  const deleteOrder=id=>{const u=orders.filter(o=>o.id!==id);setOrders(u);save("orders",u);};
+  const getName=id=>clients.find(c=>c.id===id)?.name||"غير محدد";
+
+  return (
+    <div>
+      <div style={{display:"flex",gap:"6px",marginBottom:"14px",overflowX:"auto",paddingBottom:"4px"}}>
+        {["الكل",...ORDER_STATUS].map(s=>(
+          <button key={s} onClick={()=>setFilter(s)}
+            style={{flexShrink:0,padding:"7px 14px",borderRadius:"20px",border:"none",cursor:"pointer",fontFamily:"inherit",fontSize:"12px",fontWeight:"700",background:filter===s?T.blueMid:"rgba(255,255,255,0.07)",color:filter===s?"#fff":T.sub}}>
+            {s}
+          </button>
+        ))}
+        <button onClick={()=>setShowAdd(true)}
+          style={{flexShrink:0,marginRight:"auto",padding:"7px 16px",borderRadius:"20px",border:"none",background:`linear-gradient(135deg,${T.blueMid},#1d4ed8)`,color:"#fff",fontWeight:"700",cursor:"pointer",fontFamily:"inherit",fontSize:"12px"}}>
+          + طلب
+        </button>
+      </div>
+
+      {filtered.length===0
+        ? <div style={{textAlign:"center",padding:"48px 20px",color:T.sub}}><div style={{fontSize:"48px",marginBottom:"12px"}}>📋</div><div style={{fontWeight:"700"}}>لا توجد طلبات</div></div>
+        : filtered.map(o=>{
+            const rem=Number(o.price||0)-Number(o.deposit||0);
+            return(
+              <div key={o.id} style={{background:T.slateCard,border:`1px solid ${T.slateBd}`,borderRadius:"16px",padding:"14px 16px",marginBottom:"8px"}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:"10px"}}>
+                  <div style={{flex:1}}>
+                    <div style={{color:T.ink,fontWeight:"800",fontSize:"15px"}}>{o.title}</div>
+                    <div style={{color:T.sub,fontSize:"12px",marginTop:"2px"}}>👤 {getName(o.clientId)}</div>
+                    {o.desc&&<div style={{color:T.sub,fontSize:"12px",marginTop:"2px"}}>📝 {o.desc}</div>}
+                  </div>
+                  <span style={{background:STATUS_COLOR[o.status]+"22",color:STATUS_COLOR[o.status],padding:"4px 10px",borderRadius:"20px",fontSize:"11px",fontWeight:"700",flexShrink:0,marginRight:"10px"}}>{o.status}</span>
+                </div>
+                <div style={{display:"flex",gap:"8px",marginBottom:"10px"}}>
+                  {[[T.green,"السعر",fmt(o.price)],[T.amber,"مقدم",fmt(o.deposit)],[rem>0?T.red:T.green,"باقي",fmt(rem)]].map(([col,lb,val])=>(
+                    <div key={lb} style={{flex:1,background:"rgba(255,255,255,0.04)",borderRadius:"10px",padding:"8px",textAlign:"center"}}>
+                      <div style={{color:col,fontWeight:"800",fontSize:"13px"}}>{val} دج</div>
+                      <div style={{color:T.sub,fontSize:"10px"}}>{lb}</div>
+                    </div>
+                  ))}
+                </div>
+                <div style={{display:"flex",gap:"6px",alignItems:"center"}}>
+                  <Sel value={o.status} onChange={v=>updateStatus(o.id,v)}>
+                    {ORDER_STATUS.map(s=><option key={s} value={s}>{s}</option>)}
+                  </Sel>
+                  <button onClick={()=>deleteOrder(o.id)} style={{padding:"10px",borderRadius:"10px",border:"none",background:"rgba(239,68,68,0.15)",color:T.red,cursor:"pointer",fontSize:"14px"}}>🗑️</button>
+                </div>
+                {o.deadline&&<div style={{color:T.sub,fontSize:"11px",marginTop:"8px"}}>⏰ الموعد: {fmtDate(o.deadline)}</div>}
+              </div>
+            );
+          })
+      }
+
+      {showAdd&&(
+        <Modal title="طلب جديد" onClose={()=>setShowAdd(false)}>
+          <Field label="الزبون"><Sel value={form.clientId} onChange={v=>setForm({...form,clientId:v})}><option value="">-- اختر --</option>{clients.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</Sel></Field>
+          <Field label="وصف الطلب *"><Inp value={form.title} onChange={v=>setForm({...form,title:v})} placeholder="جلبة زفاف زرقاء"/></Field>
+          <Field label="تفاصيل"><Inp value={form.desc} onChange={v=>setForm({...form,desc:v})} placeholder="القياسات، الألوان..."/></Field>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px"}}>
+            <Field label="السعر (دج)"><Inp value={form.price} onChange={v=>setForm({...form,price:v})} placeholder="0" type="number"/></Field>
+            <Field label="المقدم (دج)"><Inp value={form.deposit} onChange={v=>setForm({...form,deposit:v})} placeholder="0" type="number"/></Field>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px"}}>
+            <Field label="تاريخ الطلب"><Inp value={form.date} onChange={v=>setForm({...form,date:v})} type="date"/></Field>
+            <Field label="الموعد النهائي"><Inp value={form.deadline} onChange={v=>setForm({...form,deadline:v})} type="date"/></Field>
+          </div>
+          <Field label="الحالة"><Sel value={form.status} onChange={v=>setForm({...form,status:v})}>{ORDER_STATUS.map(s=><option key={s} value={s}>{s}</option>)}</Sel></Field>
+          <Btn onClick={addOrder} variant="success" full>✅ حفظ الطلب</Btn>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+// ════════════════════════════
+// FINANCE
+// ════════════════════════════
+const FIN_IN=["مبيعات","مقدم طلب","دفعة زبون","أخرى"];
+const FIN_OUT=["مواد خام","أجرة عامل","إيجار","كهرباء/ماء","مصاريف عامة","أخرى"];
+
+function FinanceTab({transactions,setTransactions}) {
+  const [showAdd,setShowAdd]=useState(false);
+  const [type,setType]=useState("in");
+  const [form,setForm]=useState({amount:"",category:"",note:"",date:today()});
+  const [filterM,setFilterM]=useState(thisMonth());
+
+  const monthTx=transactions.filter(t=>t.date&&t.date.startsWith(filterM));
+  const income=monthTx.filter(t=>t.type==="in").reduce((s,t)=>s+Number(t.amount),0);
+  const expense=monthTx.filter(t=>t.type==="out").reduce((s,t)=>s+Number(t.amount),0);
+
+  const addTx=()=>{
+    if(!form.amount||!form.category)return;
+    const updated=[{id:uid(),type,...form,createdAt:new Date().toISOString()},...transactions];
+    setTransactions(updated);save("transactions",updated);
+    setForm({amount:"",category:"",note:"",date:today()});setShowAdd(false);
+  };
+
+  const deleteTx=id=>{const u=transactions.filter(t=>t.id!==id);setTransactions(u);save("transactions",u);};
+
+  return (
+    <div>
+      <div style={{display:"flex",gap:"10px",marginBottom:"14px",alignItems:"center"}}>
+        <input type="month" value={filterM} onChange={e=>setFilterM(e.target.value)}
+          style={{flex:1,padding:"10px 12px",borderRadius:"10px",border:`1px solid ${T.slateBd}`,background:"rgba(255,255,255,0.05)",color:T.ink,fontSize:"13px",fontFamily:"inherit",outline:"none"}}/>
+        <Btn onClick={()=>setShowAdd(true)}>+ إضافة</Btn>
+      </div>
+
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:"8px",marginBottom:"14px"}}>
+        {[[T.green,"💰","مداخيل",fmt(income)],[T.red,"📤","مصاريف",fmt(expense)],[(income-expense)>=0?T.amber:T.red,"📊","الربح",fmt(income-expense)]].map(([col,ic,lb,val])=>(
+          <div key={lb} style={{background:T.slateCard,border:`1px solid ${T.slateBd}`,borderRadius:"14px",padding:"14px 10px",textAlign:"center"}}>
+            <div style={{fontSize:"22px"}}>{ic}</div>
+            <div style={{color:col,fontSize:"15px",fontWeight:"900",marginTop:"4px"}}>{val} دج</div>
+            <div style={{color:T.sub,fontSize:"11px"}}>{lb}</div>
+          </div>
+        ))}
+      </div>
+
+      {monthTx.length===0
+        ? <div style={{textAlign:"center",padding:"40px 20px",color:T.sub}}><div style={{fontSize:"40px",marginBottom:"10px"}}>💸</div><div style={{fontWeight:"700"}}>لا توجد معاملات</div></div>
+        : monthTx.map(t=>(
+          <div key={t.id} style={{background:T.slateCard,border:`1px solid ${T.slateBd}`,borderRadius:"14px",padding:"12px 14px",display:"flex",alignItems:"center",gap:"12px",marginBottom:"6px"}}>
+            <div style={{width:"36px",height:"36px",borderRadius:"50%",background:t.type==="in"?`${T.green}25`:`${T.red}25`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:"16px",flexShrink:0}}>
+              {t.type==="in"?"⬇️":"⬆️"}
+            </div>
+            <div style={{flex:1}}>
+              <div style={{color:T.ink,fontWeight:"700",fontSize:"14px"}}>{t.category}</div>
+              <div style={{color:T.sub,fontSize:"11px"}}>{fmtDate(t.date)}{t.note?` • ${t.note}`:""}</div>
+            </div>
+            <div style={{color:t.type==="in"?T.green:T.red,fontWeight:"900",fontSize:"15px"}}>{t.type==="in"?"+":"-"}{fmt(t.amount)} دج</div>
+            <button onClick={()=>deleteTx(t.id)} style={{background:"transparent",border:"none",color:T.sub,cursor:"pointer",fontSize:"16px"}}>×</button>
+          </div>
+        ))
+      }
+
+      {showAdd&&(
+        <Modal title="إضافة معاملة" onClose={()=>setShowAdd(false)}>
+          <div style={{display:"flex",gap:"8px",marginBottom:"18px"}}>
+            {[["in","💰 دخل"],["out","📤 مصروف"]].map(([v,lb])=>(
+              <button key={v} onClick={()=>{setType(v);setForm({...form,category:""}); }}
+                style={{flex:1,padding:"12px",borderRadius:"12px",border:"none",cursor:"pointer",fontFamily:"inherit",fontWeight:"700",fontSize:"14px",background:type===v?(v==="in"?T.green:T.red):"rgba(255,255,255,0.07)",color:type===v?"#fff":T.sub}}>
+                {lb}
+              </button>
+            ))}
+          </div>
+          <Field label="المبلغ (دج) *"><Inp value={form.amount} onChange={v=>setForm({...form,amount:v})} placeholder="0" type="number"/></Field>
+          <Field label="التصنيف *"><Sel value={form.category} onChange={v=>setForm({...form,category:v})}><option value="">-- اختر --</option>{(type==="in"?FIN_IN:FIN_OUT).map(c=><option key={c} value={c}>{c}</option>)}</Sel></Field>
+          <Field label="ملاحظة"><Inp value={form.note} onChange={v=>setForm({...form,note:v})} placeholder="اختياري..."/></Field>
+          <Field label="التاريخ"><Inp value={form.date} onChange={v=>setForm({...form,date:v})} type="date"/></Field>
+          <Btn onClick={addTx} variant="success" full>✅ حفظ</Btn>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+// ════════════════════════════
+// STOCK
+// ════════════════════════════
+function StockTab({stock,setStock}) {
+  const [showAdd,setShowAdd]=useState(false);
+  const [form,setForm]=useState({name:"",qty:"",unit:"قطعة",minQty:"5",price:""});
+
+  const addItem=()=>{
+    if(!form.name.trim())return;
+    const updated=[...stock,{id:uid(),...form,qty:Number(form.qty),minQty:Number(form.minQty),price:Number(form.price)}];
+    setStock(updated);save("stock",updated);
+    setForm({name:"",qty:"",unit:"قطعة",minQty:"5",price:""});setShowAdd(false);
+  };
+  const updateQty=(id,d)=>{const u=stock.map(s=>s.id===id?{...s,qty:Math.max(0,s.qty+d)}:s);setStock(u);save("stock",u);};
+  const deleteItem=id=>{const u=stock.filter(s=>s.id!==id);setStock(u);save("stock",u);};
+  const low=stock.filter(s=>s.qty<=s.minQty);
+
+  return (
+    <div>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"14px"}}>
+        <div>
+          <div style={{color:T.ink,fontWeight:"800",fontSize:"15px"}}>المخزون</div>
+          <div style={{color:T.sub,fontSize:"12px"}}>{stock.length} مادة{low.length>0&&<span style={{color:T.red}}> • ⚠️ {low.length} نفذت</span>}</div>
+        </div>
+        <Btn onClick={()=>setShowAdd(true)}>+ مادة</Btn>
+      </div>
+
+      {low.length>0&&(
+        <div style={{background:`${T.red}18`,border:`1px solid ${T.red}40`,borderRadius:"14px",padding:"12px 14px",marginBottom:"12px"}}>
+          <div style={{color:T.red,fontWeight:"800",fontSize:"13px",marginBottom:"6px"}}>⚠️ على وشك النفاد</div>
+          {low.map(s=><div key={s.id} style={{color:T.red,fontSize:"12px"}}>• {s.name}: {s.qty} {s.unit}</div>)}
+        </div>
+      )}
+
+      {stock.length===0
+        ? <div style={{textAlign:"center",padding:"48px 20px",color:T.sub}}><div style={{fontSize:"48px",marginBottom:"12px"}}>📦</div><div style={{fontWeight:"700"}}>المخزون فارغ</div></div>
+        : stock.map(s=>{
+            const isLow=s.qty<=s.minQty;
+            return(
+              <div key={s.id} style={{background:T.slateCard,border:`1.5px solid ${isLow?T.red+"50":T.slateBd}`,borderRadius:"16px",padding:"14px 16px",marginBottom:"8px"}}>
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"12px"}}>
+                  <div>
+                    <div style={{color:T.ink,fontWeight:"800",fontSize:"15px"}}>{s.name}</div>
+                    <div style={{color:T.sub,fontSize:"12px"}}>{s.price?`${fmt(s.price)} دج/${s.unit}`:s.unit}</div>
+                  </div>
+                  <span style={{color:isLow?T.red:T.green,fontWeight:"900",fontSize:"20px"}}>{s.qty} {s.unit}</span>
+                </div>
+                <div style={{display:"flex",gap:"8px",alignItems:"center"}}>
+                  <button onClick={()=>updateQty(s.id,-1)} style={{width:"36px",height:"36px",borderRadius:"8px",border:"none",background:`${T.red}20`,color:T.red,fontWeight:"900",cursor:"pointer",fontSize:"18px"}}>−</button>
+                  <div style={{flex:1,background:"rgba(255,255,255,0.05)",borderRadius:"8px",height:"8px",overflow:"hidden"}}>
+                    <div style={{height:"100%",borderRadius:"8px",width:`${Math.min(100,s.qty/(s.minQty*3)*100)}%`,background:isLow?T.red:T.green}}/>
+                  </div>
+                  <button onClick={()=>updateQty(s.id,1)} style={{width:"36px",height:"36px",borderRadius:"8px",border:"none",background:`${T.green}20`,color:T.green,fontWeight:"900",cursor:"pointer",fontSize:"18px"}}>+</button>
+                  <button onClick={()=>deleteItem(s.id)} style={{width:"36px",height:"36px",borderRadius:"8px",border:"none",background:"rgba(255,255,255,0.05)",color:T.sub,cursor:"pointer",fontSize:"16px"}}>×</button>
+                </div>
+              </div>
+            );
+          })
+      }
+
+      {showAdd&&(
+        <Modal title="إضافة مادة" onClose={()=>setShowAdd(false)}>
+          <Field label="اسم المادة *"><Inp value={form.name} onChange={v=>setForm({...form,name:v})} placeholder="قماش قطني أبيض"/></Field>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px"}}>
+            <Field label="الكمية"><Inp value={form.qty} onChange={v=>setForm({...form,qty:v})} placeholder="0" type="number"/></Field>
+            <Field label="الوحدة"><Sel value={form.unit} onChange={v=>setForm({...form,unit:v})}>{["قطعة","متر","كيلو","لتر","علبة","رزمة"].map(u=><option key={u} value={u}>{u}</option>)}</Sel></Field>
+          </div>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:"10px"}}>
+            <Field label="حد التنبيه"><Inp value={form.minQty} onChange={v=>setForm({...form,minQty:v})} placeholder="5" type="number"/></Field>
+            <Field label="السعر (دج)"><Inp value={form.price} onChange={v=>setForm({...form,price:v})} placeholder="0" type="number"/></Field>
+          </div>
+          <Btn onClick={addItem} variant="success" full>✅ حفظ</Btn>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+// ════════════════════════════
+// REPORTS
+// ════════════════════════════
+function ReportsTab({clients,orders,transactions,stock}) {
+  const months=useMemo(()=>{
+    const set=new Set();
+    transactions.forEach(t=>t.date&&set.add(t.date.slice(0,7)));
+    orders.forEach(o=>o.date&&set.add(o.date.slice(0,7)));
+    set.add(thisMonth());
+    return[...set].sort().reverse().slice(0,6);
+  },[transactions,orders]);
+
+  const data=months.map(m=>({
+    m,
+    income:transactions.filter(t=>t.type==="in"&&t.date?.startsWith(m)).reduce((s,t)=>s+Number(t.amount),0),
+    expense:transactions.filter(t=>t.type==="out"&&t.date?.startsWith(m)).reduce((s,t)=>s+Number(t.amount),0),
+    oc:orders.filter(o=>o.date?.startsWith(m)).length,
+  }));
+  const maxIncome=Math.max(...data.map(d=>d.income),1);
+  const top=clients.map(c=>({...c,total:orders.filter(o=>o.clientId===c.id).reduce((s,o)=>s+Number(o.price||0),0),count:orders.filter(o=>o.clientId===c.id).length})).sort((a,b)=>b.total-a.total).slice(0,5);
+
+  return (
+    <div style={{display:"flex",flexDirection:"column",gap:"14px"}}>
+      <div style={{background:T.slateCard,border:`1px solid ${T.slateBd}`,borderRadius:"20px",padding:"18px"}}>
+        <div style={{color:T.ink,fontWeight:"800",fontSize:"15px",marginBottom:"16px"}}>📈 المداخيل الشهرية</div>
+        <div style={{display:"flex",alignItems:"flex-end",gap:"8px",height:"90px"}}>
+          {[...data].reverse().map((d,i)=>(
+            <div key={i} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:"5px"}}>
+              <div style={{width:"100%",borderRadius:"6px 6px 0 0",height:`${Math.max(d.income/maxIncome*80,4)}px`,background:d.profit>=0?`linear-gradient(to top,${T.green},${T.blueLt})`:T.red}}/>
+              <div style={{color:T.sub,fontSize:"9px",fontWeight:"700"}}>{d.m.slice(5)}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {data.map(d=>(
+        <div key={d.m} style={{background:T.slateCard,border:`1px solid ${T.slateBd}`,borderRadius:"14px",padding:"14px 18px",display:"flex",gap:"8px",alignItems:"center",flexWrap:"wrap"}}>
+          <div style={{color:T.sub,fontSize:"12px",fontWeight:"700",minWidth:"50px"}}>{d.m}</div>
+          <span style={{color:T.green,fontSize:"12px",fontWeight:"700"}}>+{fmt(d.income)}</span>
+          <span style={{color:T.red,fontSize:"12px",fontWeight:"700"}}>-{fmt(d.expense)}</span>
+          <span style={{color:(d.income-d.expense)>=0?T.amber:T.red,fontSize:"12px",fontWeight:"900"}}>= {fmt(d.income-d.expense)} دج</span>
+          <span style={{color:T.sub,fontSize:"11px",marginRight:"auto"}}>{d.oc} طلب</span>
+        </div>
+      ))}
+
+      {top.length>0&&(
+        <div style={{background:T.slateCard,border:`1px solid ${T.slateBd}`,borderRadius:"20px",padding:"18px"}}>
+          <div style={{color:T.ink,fontWeight:"800",fontSize:"15px",marginBottom:"14px"}}>⭐ أفضل الزبائن</div>
+          {top.map((c,i)=>(
+            <div key={c.id} style={{display:"flex",alignItems:"center",gap:"12px",marginBottom:"10px"}}>
+              <div style={{width:"28px",height:"28px",borderRadius:"50%",background:i===0?T.amber+"30":"rgba(255,255,255,0.07)",display:"flex",alignItems:"center",justifyContent:"center",color:i===0?T.amber:T.sub,fontWeight:"900",fontSize:"13px"}}>{i+1}</div>
+              <div style={{flex:1}}>
+                <div style={{color:T.ink,fontWeight:"700",fontSize:"13px"}}>{c.name}</div>
+                <div style={{color:T.sub,fontSize:"11px"}}>{c.count} طلب</div>
+              </div>
+              <div style={{color:T.green,fontWeight:"800",fontSize:"13px"}}>{fmt(c.total)} دج</div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div style={{background:T.slateCard,border:`1px solid ${T.slateBd}`,borderRadius:"20px",padding:"18px"}}>
+        <div style={{color:T.ink,fontWeight:"800",fontSize:"15px",marginBottom:"10px"}}>📦 قيمة المخزون</div>
+        <div style={{color:T.amber,fontSize:"28px",fontWeight:"900"}}>{fmt(stock.reduce((s,i)=>s+(i.price||0)*(i.qty||0),0))} دج</div>
+        <div style={{color:T.sub,fontSize:"12px",marginTop:"4px"}}>{stock.length} مادة</div>
+      </div>
+    </div>
+  );
+}
+
+// ════════════════════════════
+// MAIN APP
+// ════════════════════════════
+function App() {
+  const [activation,setActivation]=useState(()=>load("activation",null));
+  const [clients,setClients]=useState(()=>load("clients",[]));
+  const [orders,setOrders]=useState(()=>load("orders",[]));
+  const [transactions,setTransactions]=useState(()=>load("transactions",[]));
+  const [stock,setStock]=useState(()=>load("stock",[]));
+  const [tab,setTab]=useState("home");
+  const [toast,setToast]=useState(null);
+
+  const showToast=msg=>{setToast(msg);setTimeout(()=>setToast(null),2500);};
+  const handleActivate=data=>{save("activation",data);setActivation(data);showToast("🎉 تم التفعيل!");};
+
+  if(!activation) return <ActivationScreen onActivate={handleActivate}/>;
+
+  const TABS=[["home","🏠","الرئيسية"],["clients","👥","الزبائن"],["orders","📋","الطلبات"],["finance","💰","المالية"],["stock","📦","المخزون"],["reports","📊","تقارير"]];
+
+  return (
+    <div style={{minHeight:"100vh",background:`linear-gradient(160deg,${T.navy},#0a1628)`,paddingBottom:"90px"}}>
+
+      {toast&&(
+        <div style={{position:"fixed",top:"14px",left:"50%",transform:"translateX(-50%)",background:T.slateCard,color:T.ink,padding:"11px 22px",borderRadius:"50px",zIndex:9999,fontSize:"13px",fontWeight:"700",fontFamily:"inherit",boxShadow:"0 8px 28px rgba(0,0,0,0.5)",border:`1px solid ${T.slateBd}`,whiteSpace:"nowrap"}}>
+          {toast}
+        </div>
+      )}
+
+      <div style={{padding:"18px 18px 0",maxWidth:"520px",margin:"0 auto"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"20px"}}>
+          <div>
+            <div style={{color:T.amber,fontSize:"10px",letterSpacing:"2px",fontWeight:"800"}}>🔧 ورشتي برو</div>
+            <div style={{color:T.ink,fontSize:"20px",fontWeight:"900",marginTop:"3px"}}>{activation.shop}</div>
+            <div style={{color:T.sub,fontSize:"11px",marginTop:"2px"}}>{new Date().toLocaleDateString("ar-DZ",{weekday:"long",day:"numeric",month:"long"})}</div>
+          </div>
+          <div style={{background:`${T.green}20`,border:`1px solid ${T.green}40`,borderRadius:"12px",padding:"8px 12px",textAlign:"center"}}>
+            <div style={{color:T.green,fontSize:"11px",fontWeight:"800"}}>✓ مُفعّل</div>
+            <div style={{color:T.sub,fontSize:"10px"}}>{activation.plan}</div>
+          </div>
+        </div>
+      </div>
+
+      <div style={{padding:"0 18px",maxWidth:"520px",margin:"0 auto"}}>
+        {tab==="home"    &&<Dashboard clients={clients} orders={orders} transactions={transactions} setTab={setTab}/>}
+        {tab==="clients" &&<ClientsTab clients={clients} setClients={setClients} orders={orders}/>}
+        {tab==="orders"  &&<OrdersTab orders={orders} setOrders={setOrders} clients={clients}/>}
+        {tab==="finance" &&<FinanceTab transactions={transactions} setTransactions={setTransactions}/>}
+        {tab==="stock"   &&<StockTab stock={stock} setStock={setStock}/>}
+        {tab==="reports" &&<ReportsTab clients={clients} orders={orders} transactions={transactions} stock={stock}/>}
+      </div>
+
+      <div style={{position:"fixed",bottom:0,left:0,right:0,zIndex:100,padding:"8px 10px 12px",background:`${T.navy}f2`,backdropFilter:"blur(20px)",borderTop:`1px solid ${T.slateBd}`}}>
+        <div style={{display:"flex",gap:"2px",maxWidth:"520px",margin:"0 auto"}}>
+          {TABS.map(([id,ic,lb])=>(
+            <button key={id} onClick={()=>setTab(id)}
+              style={{flex:1,padding:"7px 2px",borderRadius:"10px",border:"none",cursor:"pointer",fontFamily:"inherit",background:tab===id?`linear-gradient(135deg,${T.blueMid},#1d4ed8)`:"transparent",color:tab===id?"#fff":T.sub}}>
+              <div style={{fontSize:"16px"}}>{ic}</div>
+              <div style={{fontSize:"8.5px",fontWeight:"800",marginTop:"1px"}}>{lb}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
